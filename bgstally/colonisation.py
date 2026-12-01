@@ -1065,7 +1065,7 @@ class Colonisation:
         return any(carrier_id in p.get('LinkedFC', []) for p in self.progress)
 
     @catch_exceptions
-    def _get_latest_progress() -> None:
+    def _get_latest_progress(self) -> None:
         '' ' Get progress for tracked RavenColonial builds and update the local state. '''
         # This will get called quite a lot but it only queries tracked builds and uses a lightweight method
         # to only get progress that's changed

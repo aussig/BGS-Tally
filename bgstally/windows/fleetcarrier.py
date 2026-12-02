@@ -108,7 +108,7 @@ class WindowFleetCarrier:
                 'cols': {
                     'name': {'title': 'Name', 'sort': 'name', 'align': tk.W, 'stretch': tk.YES, 'width': 200, 'locName': _('Name')}, # LANG: Shipyard tab
                     'type': {'title': 'Type', 'sort': 'name', 'align': tk.W, 'stretch': tk.NO, 'width': 200, 'locName': _('Type')}, # LANG: Shipyard tab
-                    #{'title': 'Location', 'sort': 'name', 'align': tk.W, 'stretch': tk.NO, 'width': 175, 'locName': _('Location')}, # LANG: Shipyard tab
+                    'location': {'title': 'Location', 'sort': 'name', 'align': tk.W, 'stretch': tk.NO, 'width': 175, 'locName': _('Location')}, # LANG: Shipyard tab
                     'value': {'title': 'Value', 'sort': 'num', 'align': tk.E, 'stretch': tk.NO, 'width': 90, 'locName': _('Value')}, # LANG: Shipyard tab
                     'hot': {'title': 'Hot', 'sort': 'name', 'align': tk.E, 'stretch': tk.NO, 'width': 70, 'locName': _('Hot')}, # LANG: Shipyard tab
                     'transferTime': {'title': 'Transfer Time', 'sort': 'num', 'align': tk.E, 'stretch': tk.NO, 'width': 175, 'locName': _('Transfer Time')}, # LANG: Shipyard tab
@@ -405,8 +405,15 @@ class WindowFleetCarrier:
             self._overview(shipyard['overview'], 10, frame, bg='white')
 
         table:TreeviewPlus = self._create_table(which['cols'], frame)
-        for ship in shipyard.get('ships', []):
+        for ship in sorted(shipyard.get('ships', []), key=lambda x: x.get('name', '')):
             if ship.get('location')[0] != 'Carrier': continue # Only show ships stored at the carrier
+            row:list = []
+            for c in which['cols'].keys():
+                row.append(hfplus(ship.get(c)))
+            table.insert("", 'end', values=row)
+
+        for ship in sorted(shipyard.get('ships', []), key=lambda x: x.get('location', '')+x.get('name', '')):
+            if ship.get('location')[0] == 'Carrier': continue # Only show ships not stored at the carrier
             row:list = []
             for c in which['cols'].keys():
                 row.append(hfplus(ship.get(c)))

@@ -1196,7 +1196,7 @@ class Colonisation:
         ''' Save state to file '''
 
         Debug.logger.debug(f"Saving: {cause}")
-        ind:int = 4 if self.bgstally.dev_mode == True else 0
+        ind:int = 4 if self.bgstally.dev_mode == True else None
         file:str = path.join(self.bgstally.plugin_dir, FOLDER_OTHER_DATA, FILENAME)
         with open(file, 'w') as outfile:
             json.dump(self._as_dict(), outfile, indent=ind)

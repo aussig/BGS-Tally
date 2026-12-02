@@ -1823,7 +1823,7 @@ class FleetCarrier:
     @catch_exceptions
     def save(self) -> None:
         """ Save state to file """
-        ind:int = 4 if self.bgstally.dev_mode == True else 0
+        ind:int = 4 if self.bgstally.dev_mode == True else None
         file:str = path.join(self.bgstally.plugin_dir, FOLDER_OTHER_DATA, self._get_filename())
         with open(file, 'w') as outfile:
             json.dump(self._as_dict(), outfile, indent=ind)

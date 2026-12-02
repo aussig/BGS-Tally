@@ -1071,9 +1071,10 @@ class Colonisation:
         # to only get progress that's changed
         tracked:list[dict] = self.get_tracked_builds()
         for b in tracked:
-            if system.get('RCSync') and b.get('ProjectID', None) != None:
-                prog:dict|None = self.find_progress(b.get('ProjectID', 0))
-                if prog != None: RavenColonial(self).load_project(prog)
+            if b.get('ProjectID', None) == None:
+                continue
+            prog:dict|None = self.find_progress(b.get('ProjectID', 0))
+            if prog != None: RavenColonial(self).load_project(prog)
 
     @catch_exceptions
     def update_progress(self, id:int, data:dict, silent:bool = False) -> None:

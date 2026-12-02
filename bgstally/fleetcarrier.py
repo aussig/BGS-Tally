@@ -1537,7 +1537,7 @@ class FleetCarrier:
                     self.shipyard['ships'][str(ship.get('ShipID', ""))] = {
                         'name': ship.get('Name', ''),
                         'type': ship.get('ShipType_Localised', ship.get('ShipType', '')),
-                        'location': 'Carrier' if ship.get('ShipMarketID', entry.get('MarketID', 0)) == self.carrier_id else ship.get('StarSystem', entry.get('StarSystem', self.shipyard.get('overview', {}).get('current', _('Unknown')))), # LANG: Fleet carrier, unknown location
+                        'location': 'Carrier' if ship.get('ShipMarketID', entry.get('MarketID', 0)) == self.carrier_id else ship.get('StarSystem', _('In Transit')), # LANG: Fleet carrier, ship in transit
                         'value': ship.get('Value', 0),
                         'transferPrice': ship.get('TransferPrice', 0),
                         'transferTime': ship.get('TransferTime', 0),

@@ -25,6 +25,7 @@
 * **Colonisation**
   * Improved checks on deletion of builds and projects, added confirmation dialogue where appropriate
   * Added preference option to enable and disable automatic syncing of new systems to Raven Colonial if a Raven Colonial API key is present
+  * Added preference option to share your ship's cargo with Raven Colonial, with Transit and Shortfall progress columns for cargo on other commanders' ships
   * Added preference option for manual build and project creation when visiting a colonisation/construction site with a dialogue to support it. Options are:
     * Popup a dialogue box for manual matching or creation of the site and project
     * Popup a dialogue box to create a site only if no site is matched

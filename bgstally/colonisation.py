@@ -69,6 +69,7 @@ class Colonisation:
         self.cargo:dict = {}       # Local store of our current cargo
         self.market:dict = {}      # Local store of the current market data
         self.cargo_capacity:int = 784 # Default cargo capacity
+        self.ships:list = []       # Other commanders' ships carrying cargo for our projects
 
         self.cmdr:str|None = None
 
@@ -150,6 +151,7 @@ class Colonisation:
                 self._update_cargo(state.get('Cargo'))
                 self._update_market(self.market_id)
                 self._get_latest_progress()
+                rc.update_cargo(state)
 
                 # Update systems with external data if required
                 for system in self.systems:
@@ -167,6 +169,7 @@ class Colonisation:
             case 'Cargo' | 'CargoTransfer' | 'CarrierTradeOrder':
                 self._update_cargo(state.get('Cargo'))
                 self._get_latest_progress()
+                rc.update_cargo(state)
 
             case 'ColonisationContribution':
                 if not self.current_system or not self.system_id or not self.market_id:
@@ -273,6 +276,10 @@ class Colonisation:
             case 'Market'|'MarketBuy'|'MarketSell':
                 self._update_market(self.market_id)
                 self._update_cargo(state.get('Cargo'))
+                rc.load_cargo()
+
+            case 'Location':
+                rc.load_cargo()
 
             case 'SupercruiseEntry' | 'FSDJump':
                 self.market = {}
@@ -333,6 +340,7 @@ class Colonisation:
                 self.market_id = None
                 self.body = None
                 self.docked = False
+                rc.load_cargo()
 
         self.bgstally.ui.window_progress.update_display()
         # Save immediately to ensure we don't lose any data
@@ -1075,6 +1083,12 @@ class Colonisation:
                 continue
             prog:dict|None = self.find_progress(b.get('ProjectID', 0))
             if prog != None: RavenColonial(self).load_project(prog)
+        RavenColonial(self).load_cargo()
+
+
+    def get_project_ids(self) -> list[str]:
+        ''' RavenColonial project IDs of tracked builds '''
+        return [pid for b in self.get_tracked_builds() if (pid := self.get_project_id(b))]
 
     @catch_exceptions
     def update_progress(self, id:int, data:dict, silent:bool = False) -> None:

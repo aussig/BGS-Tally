@@ -53,6 +53,12 @@
                         "desc": "Automatically sync newly created systems with Raven Colonial (requires an API key)"
                     },
                     {
+                        "var": "ColonisationRCShipCargo",
+                        "type": "checkbox",
+                        "label": "Share Ship Cargo",
+                        "desc": "Share your ship's cargo with Raven Colonial and show cargo on other commanders' ships (requires an API key)"
+                    },
+                    {
                         "var": "ColonisationBuildMode",
                         "type": "menu",
                         "label": "New Build Site Creation",

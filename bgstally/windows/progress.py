@@ -44,6 +44,8 @@ class Commodity:
     buyorder:int = field(init=False)
     remaining:int = field(init=False)
     purchase:int = field(init=False)
+    transit:int = field(init=False)
+    shortfall:int = field(init=False)
     carrier_stocks:dict = field(init=False, default_factory=dict) # Stock (available to buy) of this commodity, keyed by carrier_id
     carrier_demands:dict = field(init=False, default_factory=dict) # Demand (wanted, to load) of this commodity, keyed by carrier_id
 
@@ -57,6 +59,8 @@ class Commodity:
         self.buyorder = int(personal.get('buy', 0))
         self.remaining = max(0, self.required - self.delivered)
         self.purchase = max(0, self.required - self.delivered - self.cargo - self.carrier)
+        self.transit = sum(int(s.get('cargo', {}).get(self.comm, 0) or 0) for s in self.col_obj.ships)
+        self.shortfall = max(0, self.purchase - self.transit)
 
         # carrier/carrier_sell/buyorder above are for our own carrier -- these are for other carriers.
         for fc in self.col_obj.bgstally.fleet_carriers.carriers.values():
@@ -115,6 +119,16 @@ class ProgressWindow:
                 'Column' : 'Carrier',
                 'Label': _('Carrier'), # LANG: Carrier amount
                 'Tooltip' : f"{_('Amount in linked fleet carrier(s)')}" # LANG: Carrier amount tooltip
+            },
+            {
+                'Column' : 'Transit',
+                'Label': _('Transit'), # LANG: Amount on other commanders' ships
+                'Tooltip' : _("Amount on other commanders' ships") # LANG: Transit amount tooltip
+            },
+            {
+                'Column' : 'Shortfall',
+                'Label': _('Shortfall'), # LANG: Amount to buy after transit
+                'Tooltip' : _("Amount left to buy after your cargo, your carrier and other commanders' ships") # LANG: Shortfall tooltip
             }
         ]
         self.ordertts:list = [_('Alphabetical order'), _('Category order'), _('Quantity order')]  # LANG: Commodity order tooltips
@@ -149,7 +163,7 @@ class ProgressWindow:
 
         # By removing the carrier from here we remove it everywhere
         if not self.bgstally.fleet_carrier.available():
-            self.headings.pop() # Carrier
+            self.headings = [h for h in self.headings if h['Column'] != 'Carrier']
 
         # UI components
         self.scale:float = config.get_int('ui_scale') / 100.00
@@ -881,9 +895,11 @@ class ProgressWindow:
             totals.carrier_sell += comm.carrier_sell
             totals.remaining += comm.remaining
             totals.purchase += comm.purchase
+            totals.shortfall += comm.shortfall
             if comm.remaining > 0:
                 totals.cargo += max(min(comm.cargo, comm.remaining), 0)
                 totals.carrier += max(min(comm.carrier, comm.remaining - comm.cargo), 0)
+                totals.transit += max(min(comm.transit, comm.remaining - comm.cargo - comm.carrier), 0)
             # Each carrier's own total across commodities, kept separate per carrier_id -- not summed together.
             for carrier_id, stock in comm.carrier_stocks.items():
                 totals.carrier_stocks[carrier_id] = totals.carrier_stocks.get(carrier_id, 0) + stock

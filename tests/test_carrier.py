@@ -1455,6 +1455,25 @@ class TestRavenColonialPush:
 
         mock_push.assert_called_once()
 
+    def test_cmdr_linked_carrier_pushes(self, harness) -> None:
+        """ Test a carrier RC links only to the commander still gets pushed """
+        from bgstally.ravencolonial import RavenColonial
+        rc = RavenColonial(harness.plugin.colonisation)
+        col = rc.colonisation # The singleton keeps the first test's colonisation
+        col.cmdr = 'Testy'
+        col.progress = []
+
+        with patch.object(harness.plugin.request_manager, 'queue_request') as mock_queue:
+            rc.load_cmdr_fcs()
+        assert mock_queue.call_args.args[0].endswith('/cmdr/Testy/fc/all')
+
+        rc._cmdr_fcs_callback('Testy', True, Mock(status_code=200, json=lambda: [{'marketId': 3709409280}]))
+        assert col.is_carrier_linked(3709409280)
+        assert not col.is_carrier_linked(3700005632)
+
+        rc._cmdr_fcs_callback('Other', True, Mock(status_code=200, json=lambda: [{'marketId': 3700005632}]))
+        assert not col.is_carrier_linked(3700005632)
+
 
 class TestDiscordUpdates:
     """ Test fleet carrier Discord posts are edited in place rather than re-posted """

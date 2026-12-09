@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 RC_API = 'https://ravencolonial.net/api'
 RC_COOLDOWN = 30
-SHIP_STALE = 3600
+SHIP_STALE = 900
 RC_UNLISTED_COOLDOWN = 1800 # How often to recheck RC for a carrier it doesn't list
 TIMEOUT=15
 

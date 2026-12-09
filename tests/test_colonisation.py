@@ -537,20 +537,18 @@ class TestColonisationProgress:
         assert len(overlay_output) > 600
         assert progress.TAG_OVERLAY_HIGHLIGHT in overlay_output
 
-    def test_transit_shortfall(self, harness) -> None:
-        """ Other ships' cargo counts as transit and reduces the shortfall """
-        progress_window = harness.plugin.ui.window_progress
+    @pytest.mark.parametrize("enabled, cargo", [(True, 60), (False, 10)])
+    def test_cargo_includes_others(self, harness, enabled, cargo) -> None:
+        """ Other commanders' cargo counts only when sharing is enabled """
         c = harness.plugin.colonisation
-        c.cargo = {}
+        c.cargo = {'steel': 10}
+        ships:list = [{'cmdr': 'A', 'cargo': {'steel': 30}}, {'cmdr': 'B', 'cargo': {'steel': 20, 'water': 5}}]
 
-        with patch.object(c, 'ships', [{'cmdr': 'A', 'cargo': {'steel': 30}}, {'cmdr': 'B', 'cargo': {'steel': 20, 'water': 5}}]):
+        with patch.object(c, 'ships', ships), patch.object(harness.plugin.state, 'colonisation_rc_ships', enabled):
             comm = progress.Commodity(c, 'steel', 1000, 0)
-            totals = progress_window._get_totals([comm])
 
-        assert comm.transit == 50
-        assert comm.shortfall == max(0, comm.purchase - 50)
-        assert totals.transit == min(50, comm.remaining - comm.carrier)
-        assert progress_window._get_value('Transit', progress.ProgressUnits.QTY, comm) == '50t'
+        assert comm.cargo == cargo
+        assert comm.purchase == max(0, 1000 - cargo - comm.carrier)
 
 
 class TestRCCargo:

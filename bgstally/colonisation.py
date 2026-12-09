@@ -71,6 +71,7 @@ class Colonisation:
         self.cargo_capacity:int = 784 # Default cargo capacity
 
         self.cmdr:str|None = None
+        self.cmdr_fcs:set = set()  # Carriers RC links to this commander
 
         # Valid keys for colonisation.json entries. These help avoid sending unnecessary data to third parties or storing unnecessary data in the save file.
         self.system_keys:list = ['Name', 'StarSystem', 'SystemAddress', 'Claimed', 'Builds', 'Notes', 'Population', 'Economy', 'Security' 'RScync', 'Architect', 'Rev', 'Bodies', 'EDSMUpdated', 'Hidden', 'SpanshUpdated', 'RCSync', 'BuildSlots', 'RCCommander', 'RCOpen']
@@ -138,6 +139,7 @@ class Colonisation:
         if self.station != None:
             self.station = re.sub(r"^\$EXT_PANEL_ColonisationShip;", "System Colonisation Ship", f"{self.station}").strip()
 
+        if cmdr != None and cmdr != self.cmdr: self.cmdr_fcs = set()
         if cmdr != None: self.cmdr = cmdr
         if self.current_system != None and self.current_system in entry.get('Body', entry.get('BodyName', ' ')): self.body = self.body_name(self.current_system, entry.get('Body', entry.get('BodyName', ' ')))
 
@@ -150,6 +152,7 @@ class Colonisation:
                 self._update_cargo(state.get('Cargo'))
                 self._update_market(self.market_id)
                 self._get_latest_progress()
+                rc.load_cmdr_fcs()
 
                 # Update systems with external data if required
                 for system in self.systems:
@@ -1061,8 +1064,8 @@ class Colonisation:
 
 
     def is_carrier_linked(self, carrier_id:int) -> bool:
-        ''' Whether RC currently lists this carrier as linked to any of our tracked builds '''
-        return any(carrier_id in p.get('LinkedFC', []) for p in self.progress)
+        ''' Whether RC links this carrier to us or to any of our tracked builds '''
+        return carrier_id in self.cmdr_fcs or any(carrier_id in p.get('LinkedFC', []) for p in self.progress)
 
     @catch_exceptions
     def _get_latest_progress(self) -> None:

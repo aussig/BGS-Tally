@@ -605,6 +605,28 @@ class RavenColonial:
 
 
     @catch_exceptions
+    def load_cmdr_fcs(self) -> None:
+        """ Load the carriers RC links to this commander """
+        if not self.colonisation.cmdr: return
+
+        url:str = f"{RC_API}/cmdr/{quote(self.colonisation.cmdr)}/fc/all"
+        self.bgstally.request_manager.queue_request(url, RequestMethod.GET, headers=self._headers(),
+                                                    callback=partial(self._cmdr_fcs_callback, self.colonisation.cmdr))
+
+
+    @catch_exceptions
+    def _cmdr_fcs_callback(self, cmdr:str, success:bool, response:Response, request:BGSTallyRequest|None = None) -> None:
+        """ Store the commander's linked carriers """
+        if not success or response.status_code != 200:
+            Debug.logger.warning(f"Commander carrier load failed {response}")
+            return
+        if cmdr != self.colonisation.cmdr: return
+
+        self.colonisation.cmdr_fcs = {int(fc['marketId']) for fc in response.json() or [] if fc.get('marketId') is not None}
+        Debug.logger.debug(f"RC carriers linked to {cmdr}: {self.colonisation.cmdr_fcs}")
+
+
+    @catch_exceptions
     def load_project(self, progress:dict) -> None:
         """ Load the latest project data from RavenColonial """
 

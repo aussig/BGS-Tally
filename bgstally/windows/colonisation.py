@@ -670,7 +670,7 @@ class ColonisationWindow:
             self.plan_titles[index]['System'].pack_forget()
             return
 
-        self.plan_titles[index]['System']['text'] = sysname
+        self.plan_titles[index]['System'] = sysname
 
 
     @catch_exceptions

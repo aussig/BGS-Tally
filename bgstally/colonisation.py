@@ -154,6 +154,7 @@ class Colonisation:
                 self._update_market(self.market_id)
                 self._get_latest_progress()
                 rc.load_cmdr_fcs()
+                rc.load_cargo()
 
                 # Update systems with external data if required
                 for system in self.systems:
@@ -172,8 +173,10 @@ class Colonisation:
                 self._update_cargo(state.get('Cargo'))
                 self._get_latest_progress()
                 rc.update_cargo(state)
+                rc.load_cargo()
 
             case 'ColonisationContribution':
+                rc.load_cargo()
                 if not self.current_system or not self.system_id or not self.market_id:
                     Debug.logger.warning(f"Invalid ColonisationContribution event: {entry}")
                     return
@@ -184,14 +187,15 @@ class Colonisation:
                     return
 
                 p:dict|None = self.find_progress(self.market_id)
-                if p.get('ProjectID', None) != None:
-                    rc.record_contribution(p.get('ProjectID', 0), entry.get('Contributions', []))
-
-                    # Just in case we don't have the ProjectID on the build, add it now.
-                    b:dict|None = self.find_build(system, {'MarketID': self.market_id})
-                    if b != None and b.get('ProjectID', None) == None:
-                        self.modify_build(system, b.get('BuildID', ''), {'ProjectID': p.get('ProjectID', None)})
+                if p.get('ProjectID', None) == None:
                     return
+
+                rc.record_contribution(p.get('ProjectID', 0), entry.get('Contributions', []))
+
+                # Just in case we don't have the ProjectID on the build, add it now.
+                b:dict|None = self.find_build(system, {'MarketID': self.market_id})
+                if b != None and b.get('ProjectID', None) == None:
+                    self.modify_build(system, b.get('BuildID', ''), {'ProjectID': p.get('ProjectID', None)})
 
             case 'ColonisationSystemClaim':
                 if not self.current_system or not self.system_id:
@@ -230,6 +234,7 @@ class Colonisation:
             case 'Docked':
                 self._update_market(self.market_id)
                 self._get_latest_progress()
+                rc.load_cargo()
                 self.docked = True
                 system = self.find_system({'StarSystem' : self.current_system, 'SystemAddress': self.system_id})
                 build_state:BuildState|None = None
@@ -299,6 +304,7 @@ class Colonisation:
                 return
 
             case 'SupercruiseExit' | 'ApproachSettlement':
+                rc.load_cargo()
                 # If we don't have this system in our list, we don't care about it.
                 system:dict|None = self.find_system({'StarSystem' : self.current_system, 'SystemAddress': self.system_id})
                 if system == None:
@@ -1085,7 +1091,6 @@ class Colonisation:
                 continue
             prog:dict|None = self.find_progress(b.get('ProjectID', 0))
             if prog != None: RavenColonial(self).load_project(prog)
-        RavenColonial(self).load_cargo()
 
 
     def get_project_ids(self) -> list[str]:

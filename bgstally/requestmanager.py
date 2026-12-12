@@ -125,7 +125,9 @@ class RequestManager:
 
             stack:str = ''
             if request.caller:
-                stack = f"{os.path.basename(request.caller.f_code.co_filename)}:{request.caller.f_code.co_name}:{request.caller.f_lineno}"
+                filename = os.path.basename(request.caller.f_code.co_filename)
+                base = os.path.splitext(filename)[0]
+                stack = f"{base}.{request.caller.f_code.co_name}:{request.caller.f_lineno}"
             Debug.logger.info(f"Processing {request.method} request {request.endpoint} for {stack}")
 
             response:Response = None

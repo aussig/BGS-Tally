@@ -67,6 +67,7 @@ class Colonisation:
         self.dirty:bool = False
 
         self.cargo:dict = {}       # Local store of our current cargo
+        self._cargo_timer:str|None = None # Pending debounced cargo post
         self.market:dict = {}      # Local store of the current market data
         self.cargo_capacity:int = 784 # Default cargo capacity
         self.ships:list = []       # Other commanders' ships carrying cargo for our projects
@@ -150,11 +151,10 @@ class Colonisation:
 
         match entry.get('event'):
             case 'StartUp': # Synthetic event.
-                self._update_cargo(state.get('Cargo'))
+                self._update_cargo(state)
                 self._update_market(self.market_id)
                 self._get_latest_progress()
                 rc.load_cmdr_fcs()
-                rc.load_cargo()
 
                 # Update systems with external data if required
                 for system in self.systems:
@@ -170,13 +170,11 @@ class Colonisation:
 
 
             case 'Cargo' | 'CargoTransfer' | 'CarrierTradeOrder':
-                self._update_cargo(state.get('Cargo'))
+                self._update_cargo(state)
                 self._get_latest_progress()
-                rc.update_cargo(state)
-                rc.load_cargo()
 
             case 'ColonisationContribution':
-                rc.load_cargo()
+                self._update_cargo(state)
                 if not self.current_system or not self.system_id or not self.market_id:
                     Debug.logger.warning(f"Invalid ColonisationContribution event: {entry}")
                     return
@@ -234,7 +232,7 @@ class Colonisation:
             case 'Docked':
                 self._update_market(self.market_id)
                 self._get_latest_progress()
-                rc.load_cargo()
+                self._update_cargo(state)
                 self.docked = True
                 system = self.find_system({'StarSystem' : self.current_system, 'SystemAddress': self.system_id})
                 build_state:BuildState|None = None
@@ -282,11 +280,10 @@ class Colonisation:
 
             case 'Market'|'MarketBuy'|'MarketSell':
                 self._update_market(self.market_id)
-                self._update_cargo(state.get('Cargo'))
-                rc.load_cargo()
+                self._update_cargo(state)
 
             case 'Location':
-                rc.load_cargo()
+                self._update_cargo(state)
 
             case 'SupercruiseEntry' | 'FSDJump':
                 self.market = {}
@@ -304,7 +301,7 @@ class Colonisation:
                 return
 
             case 'SupercruiseExit' | 'ApproachSettlement':
-                rc.load_cargo()
+                rc.get_cargo()
                 # If we don't have this system in our list, we don't care about it.
                 system:dict|None = self.find_system({'StarSystem' : self.current_system, 'SystemAddress': self.system_id})
                 if system == None:
@@ -348,7 +345,7 @@ class Colonisation:
                 self.market_id = None
                 self.body = None
                 self.docked = False
-                rc.load_cargo()
+                rc.get_cargo()
 
         self.bgstally.ui.window_progress.update_display()
         # Save immediately to ensure we don't lose any data
@@ -1154,14 +1151,23 @@ class Colonisation:
             RavenColonial(self).upsert_project(system, build, progress)
 
 
-    def _update_cargo(self, cargo:dict) -> None:
+    def _update_cargo(self, state:dict) -> None:
         ''' Update the cargo data. '''
         tmp:dict = {}
-        for k, v in cargo.items():
-            if v > 0:
-                tmp[k.lower()] = v
+        for k, v in state.get('Cargo', {}).items():
+            if v > 0: tmp[k.lower()] = v
         self.cargo = tmp
 
+        # Handle notifying RC if appropriate with debouncing.
+        if not self.bgstally.state.colonisation_rc_ships or self.cmdr == None: return
+
+        if self._cargo_timer: self.bgstally.ui.frame.after_cancel(self._cargo_timer)
+        self._cargo_timer = self.bgstally.ui.frame.after(5000,self._debounce, state)
+
+    def _debounce(self, state:dict) -> None:
+        ''' Debounce cargo updates to avoid excessive calls to RC '''
+        RavenColonial(self).update_cargo(state)
+        RavenColonial(self).get_cargo()
 
     def _update_market(self, market_id:int|None = None) -> None:
         ''' Update market info from the market object or directly '''

@@ -712,7 +712,7 @@ class RavenColonial:
 
 
     @catch_exceptions
-    def load_cargo(self) -> None:
+    def get_cargo(self) -> None:
         """ Load cargo on other commanders' ships for our tracked projects """
         pids:list = self.colonisation.get_project_ids()
         if not self.bgstally.state.colonisation_rc_ships or not pids: return

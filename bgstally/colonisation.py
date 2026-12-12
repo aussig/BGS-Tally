@@ -232,7 +232,7 @@ class Colonisation:
             case 'Docked':
                 self._update_market(self.market_id)
                 self._get_latest_progress()
-                self._update_cargo(state)
+                RavenColonial(self).get_cargo()
                 self.docked = True
                 system = self.find_system({'StarSystem' : self.current_system, 'SystemAddress': self.system_id})
                 build_state:BuildState|None = None
@@ -283,7 +283,7 @@ class Colonisation:
                 self._update_cargo(state)
 
             case 'Location':
-                self._update_cargo(state)
+                RavenColonial(self).get_cargo()
 
             case 'SupercruiseEntry' | 'FSDJump':
                 self.market = {}

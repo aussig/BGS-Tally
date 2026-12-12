@@ -1,3 +1,5 @@
+import os
+import sys
 from queue import Queue
 from re import IGNORECASE, compile, match
 from threading import Thread
@@ -23,7 +25,7 @@ class BGSTallyRequest:
     """
     Encapsulates a request that can be queued and processed in a thread
     """
-    def __init__(self, endpoint:str, method:RequestMethod, callback:Callable, params:dict, headers:dict, stream:bool, payload:dict|list|None, data:dict|None, attempts:int):
+    def __init__(self, endpoint:str, method:RequestMethod, callback:Callable, params:dict, headers:dict, stream:bool, payload:dict|list|None, data:dict|None, attempts:int, caller = None) -> None:
         # The endpoint to call
         self.endpoint:str = endpoint
         # The type of request
@@ -42,6 +44,8 @@ class BGSTallyRequest:
         self.data:dict|None = data
         # The number of attempts made to send this request
         self.attempts:int = attempts
+        # Calling function name for logging purposes
+        self.caller = caller
 
     def __str__(self):
         """
@@ -88,7 +92,7 @@ class RequestManager:
 
         headers = {'User-Agent': f"{self.bgstally.plugin_name}/{self.bgstally.version}"} | headers
 
-        self.request_queue.put(BGSTallyRequest(endpoint, method, callback, params, headers, stream, payload, data, attempts))
+        self.request_queue.put(BGSTallyRequest(endpoint, method, callback, params, headers, stream, payload, data, attempts, sys._getframe(1)))
 
 
     def url_valid(self, url:str) -> bool:
@@ -119,7 +123,10 @@ class RequestManager:
                 Debug.logger.error(f"Queued request was not an instance of BGSTallyRequest")
                 continue
 
-            Debug.logger.info(f"Processing {request.method} request {request.endpoint}")
+            stack:str = ''
+            if request.caller:
+                stack = f"{os.path.basename(request.caller.f_code.co_filename)}:{request.caller.f_code.co_name}:{request.caller.f_lineno}"
+            Debug.logger.info(f"Processing {request.method} request {request.endpoint} for {stack}")
 
             response:Response = None
             try:

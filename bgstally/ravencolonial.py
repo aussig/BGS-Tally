@@ -690,9 +690,12 @@ class RavenColonial:
     @catch_exceptions
     def update_cargo(self, state:dict) -> None:
         """ Publish our ship's cargo to RavenColonial """
-        cargo:dict = state.get('Cargo', {})
         if not self.bgstally.state.colonisation_rc_ships or self.colonisation.cmdr == None: return
-        if cargo == self._cache.get('ship_cargo'): return # Removed project ids, not sure it matters.
+
+        # Filter cargo list to just colonisation commodities
+        cargo:dict = {k: v for k, v in state.get('Cargo', {}).items()
+                      if k.lower() in self.colonisation.colonisation_commodities}
+        if cargo == self._cache.get('ship_cargo'): return
 
         Debug.logger.info(f"Updating ship cargo to {self.colonisation.cargo} from {self._cache.get('ship_cargo')}")
 
@@ -705,7 +708,7 @@ class RavenColonial:
 
     def _update_cargo_callback(self, success:bool, response:Response, request:BGSTallyRequest) -> None:
         """ Log a failed cargo update """
-        Debug.logger.info(f"Cargo update callback success: {success} {response}")
+        Debug.logger.debug(f"Cargo update callback success: {success} {response}")
         if success: return
         self._cache.pop('ship_cargo', None)
         Debug.logger.warning(f"Ship cargo publish failed {response} {getattr(response, 'content', '')}")

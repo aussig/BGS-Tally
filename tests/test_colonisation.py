@@ -568,9 +568,9 @@ class TestRCCargo:
     def test_update_cargo_unchanged(self, harness, rc) -> None:
         """ Cargo is only published when it changes """
         r, q = rc
-        harness.plugin.colonisation.cargo = {'steel': 10}
-        r.update_cargo({'ShipName': 'Hauler', 'ShipType': 'type9'})
-        r.update_cargo({'ShipName': 'Hauler', 'ShipType': 'type9'})
+        state:dict = {'ShipName': 'Hauler', 'ShipType': 'type9', 'Cargo': {'steel': 10, 'tritium': 4}}
+        r.update_cargo(state)
+        r.update_cargo(state)
 
         assert q.call_count == 1
         assert q.call_args.kwargs['payload']['cargo'] == {'steel': 10}

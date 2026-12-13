@@ -587,6 +587,9 @@ class RavenColonial:
     @catch_exceptions
     def _project_callback(self, success:bool, response:Response, request:BGSTallyRequest) -> None:
         """ Process the results of querying RavenColonial """
+        if not response:
+            Debug.logger.warning(f"Project submission failed {success} {response.status_code if response != None else 'No response'} response.content [{response.content if response != None else 'No response'}] request [{request}]")
+            return
         if response.status_code == 404:
             Debug.logger.info(f"Project not found, cannot update {response} Response.content [{response.content}] Request [{request}]")
             # Get projectid from request endpoint

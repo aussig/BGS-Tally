@@ -7,6 +7,7 @@ import shutil
 import json
 from pathlib import Path
 from time import sleep
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch, MagicMock
 
 from bgstally.windows import progress
@@ -535,6 +536,68 @@ class TestColonisationProgress:
         assert '```' in discord_output
         assert len(overlay_output) > 600
         assert progress.TAG_OVERLAY_HIGHLIGHT in overlay_output
+
+    @pytest.mark.parametrize("enabled, cargo", [(True, 60), (False, 10)])
+    def test_cargo_includes_others(self, harness, enabled, cargo) -> None:
+        """ Other commanders' cargo counts only when sharing is enabled """
+        c = harness.plugin.colonisation
+        c.cargo = {'steel': 10}
+        ships:list = [{'cmdr': 'A', 'cargo': {'steel': 30}}, {'cmdr': 'B', 'cargo': {'steel': 20, 'water': 5}}]
+
+        with patch.object(c, 'ships', ships), patch.object(harness.plugin.state, 'colonisation_rc_ships', enabled):
+            comm = progress.Commodity(c, 'steel', 1000, 0)
+
+        assert comm.cargo == cargo
+        assert comm.purchase == max(0, 1000 - cargo - comm.carrier)
+
+
+class TestRCCargo:
+
+    @pytest.fixture
+    def rc(self, harness):
+        from bgstally.ravencolonial import RavenColonial
+        RavenColonial._instance = None
+        c = harness.plugin.colonisation
+        c.cmdr = 'Me'
+        with patch.object(harness.plugin.state, 'colonisation_rc_ships', True), \
+             patch.object(c, 'get_project_ids', return_value=['proj-1']), \
+             patch.object(harness.plugin.request_manager, 'queue_request') as q:
+            yield RavenColonial(c), q
+        RavenColonial._instance = None
+
+    def test_update_cargo_unchanged(self, harness, rc) -> None:
+        """ Cargo is only published when it changes """
+        r, q = rc
+        state:dict = {'ShipName': 'Hauler', 'ShipType': 'type9', 'Cargo': {'steel': 10, 'tritium': 4}}
+        r.update_cargo(state)
+        r.update_cargo(state)
+
+        assert q.call_count == 1
+        assert q.call_args.kwargs['payload']['cargo'] == {'steel': 10}
+        assert q.call_args.kwargs['payload']['name'] == 'Hauler'
+
+    def test_update_cargo_disabled(self, harness, rc) -> None:
+        """ Nothing is published without the opt-in """
+        r, q = rc
+        with patch.object(harness.plugin.state, 'colonisation_rc_ships', False):
+            r.update_cargo({})
+
+        assert q.call_count == 0
+
+    def test_load_cargo_filters(self, harness, rc) -> None:
+        """ Our own and stale ships are dropped """
+        r, _ = rc
+        now:str = datetime.now(timezone.utc).isoformat()
+        old:str = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        resp = MagicMock()
+        resp.json.return_value = [{'cmdr': 'me', 'time': now, 'cargo': {}}, {'cmdr': 'Old', 'time': old, 'cargo': {}},
+                                  {'cmdr': 'Other', 'time': now, 'cargo': {'steel': 5}}]
+
+        with patch.object(harness.plugin.ui, 'frame', MagicMock()):
+            r._load_cargo_callback(True, resp, MagicMock())
+
+        assert [s['cmdr'] for s in harness.plugin.colonisation.ships] == ['Other']
+
 
 class TestColonisationFullBuild:
 

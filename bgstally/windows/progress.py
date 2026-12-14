@@ -51,6 +51,8 @@ class Commodity:
         self.name = self.col_obj.get_commodity(self.comm, 'name')
         self.category = self.col_obj.get_commodity(self.comm, 'category')
         self.cargo = self.col_obj.cargo.get(self.comm, 0)
+        if self.col_obj.bgstally.state.colonisation_rc_ships:
+            self.cargo += sum(int(s.get('cargo', {}).get(self.comm, 0) or 0) for s in self.col_obj.ships)
         personal:dict = self.col_obj.bgstally.fleet_carrier.get_cargo_data().get(self.comm, {})
         self.carrier = int(personal.get('cargo', 0) or 0)
         self.carrier_sell = int(personal.get('sell', 0))
@@ -149,7 +151,7 @@ class ProgressWindow:
 
         # By removing the carrier from here we remove it everywhere
         if not self.bgstally.fleet_carrier.available():
-            self.headings.pop() # Carrier
+            self.headings = [h for h in self.headings if h['Column'] != 'Carrier']
 
         # UI components
         self.scale:float = config.get_int('ui_scale') / 100.00
@@ -995,5 +997,5 @@ class ProgressWindow:
                 self._set_weight(cell, 'bold' if comm.purchase > 0 and space > 0 else 'normal')
                 continue
 
-            if comm.buyorder and comm.buyorder < comm.purchase: # Does carrier buy order cover what we still need to buy?
-                cell['fg'] = 'plum3'
+            if comm.buyorder and comm.buyorder == comm.purchase: # Does carrier buy order cover what we still need to buy?
+                cell['fg'] = 'MediumOrchid4'

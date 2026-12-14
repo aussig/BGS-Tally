@@ -12,10 +12,11 @@ from ..tkrichtext import RichLabel as _RichLabel, RichText as _RichText, RichScr
 from .autocompleter import Autocompleter
 from .placeholder import Placeholder, PlaceholderMixin
 from .tooltip import Tooltip
+from .treeview import Treeview, _ThemeHook
 
 from ..debug import Debug
 
-__all__ = ["TopLevel", "Frame", "LabelFrame", "Label", "Text", "RichText", "RichScrolledText", "Entry", "Button", "Radiobutton",
+__all__ = ["TopLevel", "Treeview", "Frame", "LabelFrame", "Label", "Text", "RichText", "RichScrolledText", "Entry", "Button", "Radiobutton",
            "ComboBox", "Listbox", "Checkbutton", "Scale", "Spinbox", "Separator", "ScrollableFrame", "Tooltip", "Autocompleter",
            "Placeholder", "resolve", "fit_window", "Collapsible", "PluginSlot"]
 
@@ -146,12 +147,14 @@ class TopLevel(tk.Toplevel):
     A plain themed toplevel window. Deliberately does NOT call theme.update()/register() on
     itself
     """
-    def __init__(self, master:tk.Widget|None = None, **kw) -> None:
+    def __init__(self, master:tk.Misc|None = None, **kw) -> None:
         tk.Toplevel.__init__(self, master, **kw)
+        # EDMC's theme rejects a Toplevel, so a child hook carries the colour across
+        _ThemeHook(self, lambda: self.configure(background=theme.current['background']))
 
 class Frame(tk.Frame):
     """ A themed frame that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         global index
         tk.Frame.__init__(self, master, **kw)
         if DEBUG_FRAMES:
@@ -181,48 +184,49 @@ class Frame(tk.Frame):
 
 class LabelFrame(tk.LabelFrame):
     """ A themed label frame that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         tk.LabelFrame.__init__(self, master, **kw)
         theme.update(self)
 
 class Label(tk.Label):
     """ A themed label that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         tk.Label.__init__(self, master, **kw)
         theme.update(self)
 
 class Separator(tk.Frame):
     """ A themed separator line, matching EDMC's own per-plugin one -- stretch it via grid(sticky=EW or NS) """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         kw.setdefault('highlightthickness', 1)
         tk.Frame.__init__(self, master, **kw)
         theme.update(self)
 
 class Text(tk.Text):
     """ A themed text box that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         _match_label_defaults(kw)
         tk.Text.__init__(self, master, **kw)
         theme.update(self)
 
 class _RichBgSync:
-    """ Re-renders set_html() output on bg change -- tags bake in the old bg otherwise. """
+    """ Re-renders set_html() output on a colour change, since tags bake in the old colours """
     _last_html:str|None = None
 
     def set_html(self, html:str, strip:bool = True) -> None:
         self._last_html = html
+        self.html_parser.link_color = getattr(theme, 'current', {}).get('highlight', 'blue') # type: ignore
         super().set_html(html, strip=strip) # type: ignore
 
     def configure(self, cnf=None, **kw) -> Any:
         result = super().configure(cnf, **kw) # type: ignore
-        changed_bg:bool = (isinstance(cnf, dict) and 'background' in cnf) or 'background' in kw
-        if changed_bg and self._last_html is not None:
+        keys:set = set(kw) | (set(cnf) if isinstance(cnf, dict) else set())
+        if keys & {'background', 'foreground'} and self._last_html is not None:
             self.set_html(self._last_html)
         return result
 
 class RichScrolledText(_RichBgSync, _RichScrolledText):
     """ A themed, scrollable HTML/markdown text box. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         _match_label_defaults(kw)
         _RichScrolledText.__init__(self, master, **kw)
         # .frame is a bare tk.Frame; nothing else themes it, so
@@ -233,7 +237,7 @@ class RichScrolledText(_RichBgSync, _RichScrolledText):
 
 class RichText(_RichBgSync, _RichText):
     """ RichScrolledText, minus its (always-hidden) scrollbar. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         _match_label_defaults(kw)
         _RichText.__init__(self, master, **kw)
         self.frame.configure(background=kw['background'])
@@ -242,7 +246,7 @@ class RichText(_RichBgSync, _RichText):
 
 class RichLabel(_RichBgSync, _RichLabel):
     """ Label version of RichText widget """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         _match_label_defaults(kw)
         _RichLabel.__init__(self, master, **kw)
         self.frame.configure(background=kw['background'])
@@ -251,7 +255,7 @@ class RichLabel(_RichBgSync, _RichLabel):
 
 class Entry(Base):
     """ A themed entry that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         ent:ttk.Entry = ttk.Entry(master, **kw)
         kw.setdefault('relief', tk.GROOVE)
         alt:tk.Entry = tk.Entry(master, **_strip_name(kw))
@@ -260,7 +264,7 @@ class Entry(Base):
 
 class Button(Base):
     """ A themed button that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         object.__setattr__(self, '_ipad_x', 0)
         object.__setattr__(self, '_ipad_y', 0)
         # Requested padx/pady grid-pad both themes equally -- native padx/pady render a
@@ -280,7 +284,7 @@ class Button(Base):
         w = kw.get('width')
         object.__setattr__(self, '_char_width', int(w) if w is not None else None)
 
-    def _ttk_button(self, master:tk.Widget, kw:dict) -> ttk.Button:
+    def _ttk_button(self, master:tk.Misc, kw:dict) -> ttk.Button:
         """ ttk ignores height, and only needs a pixel width fudge for icon buttons """
         has_image:bool = 'image' in kw
         target_w:int|None = kw.get('width') if has_image else None
@@ -290,9 +294,8 @@ class Button(Base):
         btn:ttk.Button = ttk.Button(master, **ttk_kw)
         btn.update_idletasks()
         # Windows' native ttk theme adds its own chrome outside what reqwidth/reqheight report
-        if target_w is not None: target_w += 10
-        if target_h is not None: target_h += 10
-
+        if target_w is not None: target_w += 8
+        if target_h is not None: target_h += 8
         object.__setattr__(self, '_ipad_x', max(0, (target_w - btn.winfo_reqwidth()) // 2) if target_w is not None else 0)
         object.__setattr__(self, '_ipad_y', max(0, (target_h - btn.winfo_reqheight()) // 2) if target_h is not None else 0)
         return btn
@@ -323,7 +326,7 @@ class Button(Base):
 
 class Radiobutton(Base):
     """ A themed radiobutton that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         tkrb:tk.Radiobutton = tk.Radiobutton(master, **_strip_name(kw))
         tkrb.configure(foreground=config.get_str('dark_text'), highlightthickness=0, activebackground='black', highlightbackground='black',
                         selectcolor='black', border=0, borderwidth=0)
@@ -331,7 +334,7 @@ class Radiobutton(Base):
 
 class ComboBox(Base):
     """ A themed combobox that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, v:tk.StringVar, **kw) -> None:
+    def __init__(self, master:tk.Misc, v:tk.StringVar, **kw) -> None:
         ttkcb:ttk.Combobox = ttk.Combobox(master, textvariable=v, state='readonly', **kw)
 
         value:str = ''
@@ -386,7 +389,7 @@ class ComboBox(Base):
 
 class Listbox(Base):
     """ A themed listbox that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, items:list, **kw) -> None:
+    def __init__(self, master:tk.Misc, items:list, **kw) -> None:
         # @TODO: Switch the plain mode for a treeview?
         rows:int = min(len(items), 10)
         kw.setdefault('selectmode', tk.MULTIPLE)
@@ -416,12 +419,15 @@ class Listbox(Base):
 
 class Checkbutton(Base):
     """ A themed checkbutton that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
-        super().__init__(tk.Checkbutton(master, **kw), tk.Checkbutton(master, **_strip_name(kw)))
+    def __init__(self, master:tk.Misc, **kw) -> None:
+        tkcb:tk.Checkbutton = tk.Checkbutton(master, **_strip_name(kw))
+        tkcb.configure(foreground=config.get_str('dark_text'), highlightthickness=0, activebackground='black', highlightbackground='black',
+                       selectcolor='black', border=0, borderwidth=0)
+        super().__init__(ttk.Checkbutton(master, **kw), tkcb)
 
 class Scale(Base):
     """ A themed scale that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, **kw) -> None:
+    def __init__(self, master:tk.Misc, **kw) -> None:
         tksc1:tk.Scale = tk.Scale(master, **kw, border=0, borderwidth=0, highlightthickness=0)
         tksc2:tk.Scale = tk.Scale(master, **_strip_name(kw), border=0, borderwidth=0, highlightthickness=0)
         tksc2.configure(troughcolor='gray25', highlightbackground='black', activebackground='black')
@@ -429,7 +435,7 @@ class Scale(Base):
 
 class Spinbox(PlaceholderMixin, Base):
     """ A themed spinbox that can switch between light and dark mode. """
-    def __init__(self, master:tk.Widget, placeholder:str = "", **kw) -> None:
+    def __init__(self, master:tk.Misc, placeholder:str = "", **kw) -> None:
         menu:dict = kw.pop('menu', {})
         placeholder_color:str = kw.pop('placeholder_color', "grey")
         error_color:str = kw.pop('error_color', "red")
@@ -440,6 +446,7 @@ class Spinbox(PlaceholderMixin, Base):
         sb1:ttk.Spinbox = ttk.Spinbox(master, **kw, background=background, foreground='black')
         sb2:tk.Spinbox = tk.Spinbox(master, **_strip_name(kw), border=0, borderwidth=1, highlightthickness=0)
         sb2.configure(background='black', foreground=config.get_str('dark_text'), highlightbackground='black',
+                      activebackground='black', selectbackground='gray25', selectforeground=config.get_str('dark_text'),
                       buttonbackground='black', fg=config.get_str('dark_text'), insertbackground=config.get_str('dark_text'))
         super().__init__(sb1, sb2)
 

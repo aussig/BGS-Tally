@@ -18,7 +18,6 @@ GLYPH_SHOW:str = "\U0001F441" # eye
 #GLYPH_DOWN:str = "\U0001F53D" # down triangle
 GLYPH_UP:str = "▲"
 GLYPH_DOWN:str = "▼"
-
 class Collapsible:
     """ Swaps between an expanded and a collapsed view of a plugin, refitting the window """
     def __init__(self, parent:tk.Widget, hidden:bool = False, movable:bool = False,

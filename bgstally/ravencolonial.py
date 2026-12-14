@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 RC_API = 'https://ravencolonial.net/api'
 RC_COOLDOWN = 30
+SHIP_STALE = 900
 RC_UNLISTED_COOLDOWN = 1800 # How often to recheck RC for a carrier it doesn't list
 TIMEOUT=15
 
@@ -586,6 +587,9 @@ class RavenColonial:
     @catch_exceptions
     def _project_callback(self, success:bool, response:Response, request:BGSTallyRequest) -> None:
         """ Process the results of querying RavenColonial """
+        if not response:
+            Debug.logger.warning(f"Project submission failed {success} {response.status_code if response != None else 'No response'} response.content [{response.content if response != None else 'No response'}] request [{request}]")
+            return
         if response.status_code == 404:
             Debug.logger.info(f"Project not found, cannot update {response} Response.content [{response.content}] Request [{request}]")
             # Get projectid from request endpoint
@@ -684,6 +688,59 @@ class RavenColonial:
 
         if update != {}:
             self.colonisation.update_progress(data.get('marketId', 0), update, True)
+
+
+    @catch_exceptions
+    def update_cargo(self, state:dict) -> None:
+        """ Publish our ship's cargo to RavenColonial """
+        if not self.bgstally.state.colonisation_rc_ships or self.colonisation.cmdr == None: return
+
+        # Filter cargo list to just colonisation commodities
+        cargo:dict = {k: v for k, v in state.get('Cargo', {}).items()
+                      if k.lower() in self.colonisation.colonisation_commodities}
+        if cargo == self._cache.get('ship_cargo'): return
+
+        Debug.logger.info(f"Updating ship cargo to {self.colonisation.cargo} from {self._cache.get('ship_cargo')}")
+
+        self._cache['ship_cargo'] = dict(cargo)
+        payload:dict = {'cmdr': self.colonisation.cmdr, 'name': state.get('ShipName') or state.get('ShipIdent') or '',
+                        'type': state.get('ShipType') or '', 'maxCargo': self.colonisation.cargo_capacity, 'cargo': cargo}
+        self.bgstally.request_manager.queue_request(f"{RC_API}/cmdr/currentShip", RequestMethod.POST, payload=payload,
+                                                    headers=self._headers(), callback=self._update_cargo_callback)
+
+
+    def _update_cargo_callback(self, success:bool, response:Response, request:BGSTallyRequest) -> None:
+        """ Log a failed cargo update """
+        Debug.logger.debug(f"Cargo update callback success: {success} {response}")
+        if success: return
+        self._cache.pop('ship_cargo', None)
+        Debug.logger.warning(f"Ship cargo publish failed {response} {getattr(response, 'content', '')}")
+
+
+    @catch_exceptions
+    def get_cargo(self) -> None:
+        """ Load cargo on other commanders' ships for our tracked projects """
+        pids:list = self.colonisation.get_project_ids()
+        if not self.bgstally.state.colonisation_rc_ships or not pids: return
+        if self._cache.get('ships_ts', 0) > int(time.time()) - RC_COOLDOWN: return
+
+        self._cache['ships_ts'] = int(time.time())
+        self.bgstally.request_manager.queue_request(f"{RC_API}/project/ships", RequestMethod.POST, payload=pids,
+                                                    headers=self._headers(), callback=self._load_cargo_callback)
+
+
+    @catch_exceptions
+    def _load_cargo_callback(self, success:bool, response:Response, request:BGSTallyRequest) -> None:
+        """ Store other commanders' ships, ignoring ours and stale ones """
+        if not success:
+            Debug.logger.warning(f"Ship cargo load failed {response}")
+            return
+
+        me:str = (self.colonisation.cmdr or '').lower()
+        cutoff:int = int(time.time()) - SHIP_STALE
+        self.colonisation.ships = [s for s in response.json() or []
+                                   if str(s.get('cmdr', '')).lower() != me and _parse_time(s.get('time')) > cutoff]
+        if self.bgstally.ui.frame: self.bgstally.ui.frame.after(0, self.bgstally.ui.window_progress.update_display)
 
 
     @catch_exceptions

@@ -26,6 +26,7 @@ from bgstally.market import Market
 from bgstally.missionlog import MissionLog
 from bgstally.objectivesmanager import ObjectivesManager
 from bgstally.overlay import Overlay
+from bgstally.ravencolonial import RavenColonial
 from bgstally.requestmanager import RequestManager
 from bgstally.state import State
 from bgstally.targetmanager import TargetManager
@@ -167,6 +168,8 @@ class BGSTally:
             self.colonisation.journal_entry(cmdr, is_beta, system, station, entry, state)
             self.ui.show_system_info(entry.get('SystemAddress'))
             dirty = True
+
+        if self.state.enable_colonisation: RavenColonial(self.colonisation).get_cargo()
 
         mission:dict|None = self.mission_log.get_mission(entry.get('MissionID'))
 

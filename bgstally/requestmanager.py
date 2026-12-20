@@ -1,8 +1,10 @@
+import os
+import sys
 from queue import Queue
 from re import IGNORECASE, compile, match
 from threading import Thread
 from time import sleep
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
     from bgstally.bgstally import BGSTally
@@ -10,9 +12,10 @@ if TYPE_CHECKING:
 import requests
 from requests import Response
 
+from config import config #type: ignore
+
 from bgstally.constants import RequestMethod
 from bgstally.debug import Debug
-from config import config
 
 TIME_WORKER_PERIOD_S = 1
 TIMEOUT_S = 30
@@ -22,13 +25,13 @@ class BGSTallyRequest:
     """
     Encapsulates a request that can be queued and processed in a thread
     """
-    def __init__(self, endpoint:str, method:RequestMethod, callback:callable, params:dict, headers:dict, stream:bool, payload:dict|None, data:dict|None, attempts:int):
+    def __init__(self, endpoint:str, method:RequestMethod, callback:Callable, params:dict, headers:dict, stream:bool, payload:dict|list|None, data:dict|None, attempts:int, caller = None) -> None:
         # The endpoint to call
         self.endpoint:str = endpoint
         # The type of request
         self.method:RequestMethod = method
         # A callback function to call when the response is received
-        self.callback:callable = callback
+        self.callback:Callable = callback
         # Request parameters
         self.params:dict = params
         # Request headers
@@ -36,11 +39,13 @@ class BGSTallyRequest:
         # For requests with large content, True to stream in chunks
         self.stream:bool = stream
         # For requests that send data, a Dict containing the payload
-        self.payload:dict|None = payload
+        self.payload:dict|list|None = payload
         # Any additional data required to be passed to the callback function when the response is received
         self.data:dict|None = data
         # The number of attempts made to send this request
         self.attempts:int = attempts
+        # Calling function name for logging purposes
+        self.caller = caller
 
     def __str__(self):
         """
@@ -77,7 +82,7 @@ class RequestManager:
         self.request_thread.start()
 
 
-    def queue_request(self, endpoint:str, method:RequestMethod, callback:callable = None, params:dict = {}, headers:dict = {}, stream:bool = False, payload:dict|None = None, data:dict|None = None, attempts:int = 0) -> None:
+    def queue_request(self, endpoint:str, method:RequestMethod, callback:Callable = None, params:dict = {}, headers:dict = {}, stream:bool = False, payload:dict|list|None = None, data:dict|None = None, attempts:int = 0) -> None:
         """
         Add a request to the queue
         """
@@ -85,9 +90,9 @@ class RequestManager:
             Debug.logger.info(f"Attempted to call {endpoint} which is not a well-formed URL")
             return
 
-        headers:dict = {'User-Agent': f"{self.bgstally.plugin_name}/{self.bgstally.version}"} | headers
+        headers = {'User-Agent': f"{self.bgstally.plugin_name}/{self.bgstally.version}"} | headers
 
-        self.request_queue.put(BGSTallyRequest(endpoint, method, callback, params, headers, stream, payload, data, attempts))
+        self.request_queue.put(BGSTallyRequest(endpoint, method, callback, params, headers, stream, payload, data, attempts, sys._getframe(1)))
 
 
     def url_valid(self, url:str) -> bool:
@@ -118,7 +123,12 @@ class RequestManager:
                 Debug.logger.error(f"Queued request was not an instance of BGSTallyRequest")
                 continue
 
-            Debug.logger.info(f"Processing {request.method} request {request.endpoint}")
+            stack:str = ''
+            if request.caller:
+                filename = os.path.basename(request.caller.f_code.co_filename)
+                base = os.path.splitext(filename)[0]
+                stack = f"{base}.{request.caller.f_code.co_name}:{request.caller.f_lineno}"
+            Debug.logger.info(f"Processing {request.method} request {request.endpoint} for {stack}")
 
             response:Response = None
             try:

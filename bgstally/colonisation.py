@@ -67,8 +67,10 @@ class Colonisation:
         self.dirty:bool = False
 
         self.cargo:dict = {}       # Local store of our current cargo
+        self._cargo_timer:str|None = None # Pending debounced cargo post
         self.market:dict = {}      # Local store of the current market data
         self.cargo_capacity:int = 784 # Default cargo capacity
+        self.ships:list = []       # Other commanders' ships carrying cargo for our projects
 
         self.cmdr:str|None = None
         self.cmdr_fcs:set = set()  # Carriers RC links to this commander
@@ -78,7 +80,7 @@ class Colonisation:
         self.build_keys:list = ['Name', 'Plan', 'State', 'Base Type', 'Body', 'BodyNum', 'MarketID', 'Track', 'StationEconomy', 'Layout', 'Location', 'BuildID', 'ProjectID', 'TotalCost', 'Readonly']
         self.system_keys:list = ['Name', 'StarSystem', 'SystemAddress', 'Claimed', 'Builds', 'Notes', 'Population', 'Economy', 'Security' 'RScync', 'Architect', 'Rev', 'Bodies', 'EDSMUpdated', 'Hidden', 'SpanshUpdated', 'RCSync', 'BuildSlots', 'RCCommander', 'RCOpen']
         self.build_keys:list = ['Name', 'Plan', 'State', 'Base Type', 'Body', 'BodyNum', 'MarketID', 'Track', 'StationEconomy', 'Layout', 'Location', 'BuildID', 'ProjectID', 'TotalCost', 'Readonly']
-        self.progress_keys:list = ['MarketID', 'Updated', 'ConstructionProgress', 'ConstructionFailed', 'ConstructionComplete', 'ProjectID', 'Required', 'Delivered', 'LinkedFC']
+        self.progress_keys:list = ['MarketID', 'Updated', 'ConstructionProgress', 'ConstructionFailed', 'ConstructionComplete', 'ProjectID', 'Required', 'Delivered', 'LinkedFC', 'LinkedFCSystems']
 
         self.window_geometries:dict = {}
 
@@ -149,7 +151,7 @@ class Colonisation:
 
         match entry.get('event'):
             case 'StartUp': # Synthetic event.
-                self._update_cargo(state.get('Cargo'))
+                self._update_cargo(state)
                 self._update_market(self.market_id)
                 self._get_latest_progress()
                 rc.load_cmdr_fcs()
@@ -168,10 +170,11 @@ class Colonisation:
 
 
             case 'Cargo' | 'CargoTransfer' | 'CarrierTradeOrder':
-                self._update_cargo(state.get('Cargo'))
+                self._update_cargo(state)
                 self._get_latest_progress()
 
             case 'ColonisationContribution':
+                self._update_cargo(state)
                 if not self.current_system or not self.system_id or not self.market_id:
                     Debug.logger.warning(f"Invalid ColonisationContribution event: {entry}")
                     return
@@ -182,14 +185,15 @@ class Colonisation:
                     return
 
                 p:dict|None = self.find_progress(self.market_id)
-                if p.get('ProjectID', None) != None:
-                    rc.record_contribution(p.get('ProjectID', 0), entry.get('Contributions', []))
-
-                    # Just in case we don't have the ProjectID on the build, add it now.
-                    b:dict|None = self.find_build(system, {'MarketID': self.market_id})
-                    if b != None and b.get('ProjectID', None) == None:
-                        self.modify_build(system, b.get('BuildID', ''), {'ProjectID': p.get('ProjectID', None)})
+                if p.get('ProjectID', None) == None:
                     return
+
+                rc.record_contribution(p.get('ProjectID', 0), entry.get('Contributions', []))
+
+                # Just in case we don't have the ProjectID on the build, add it now.
+                b:dict|None = self.find_build(system, {'MarketID': self.market_id})
+                if b != None and b.get('ProjectID', None) == None:
+                    self.modify_build(system, b.get('BuildID', ''), {'ProjectID': p.get('ProjectID', None)})
 
             case 'ColonisationSystemClaim':
                 if not self.current_system or not self.system_id:
@@ -228,6 +232,7 @@ class Colonisation:
             case 'Docked':
                 self._update_market(self.market_id)
                 self._get_latest_progress()
+                RavenColonial(self).get_cargo()
                 self.docked = True
                 system = self.find_system({'StarSystem' : self.current_system, 'SystemAddress': self.system_id})
                 build_state:BuildState|None = None
@@ -275,7 +280,10 @@ class Colonisation:
 
             case 'Market'|'MarketBuy'|'MarketSell':
                 self._update_market(self.market_id)
-                self._update_cargo(state.get('Cargo'))
+                self._update_cargo(state)
+
+            case 'Location':
+                RavenColonial(self).get_cargo()
 
             case 'SupercruiseEntry' | 'FSDJump':
                 self.market = {}
@@ -293,6 +301,7 @@ class Colonisation:
                 return
 
             case 'SupercruiseExit' | 'ApproachSettlement':
+                rc.get_cargo()
                 # If we don't have this system in our list, we don't care about it.
                 system:dict|None = self.find_system({'StarSystem' : self.current_system, 'SystemAddress': self.system_id})
                 if system == None:
@@ -336,6 +345,7 @@ class Colonisation:
                 self.market_id = None
                 self.body = None
                 self.docked = False
+                rc.get_cargo()
 
         self.bgstally.ui.window_progress.update_display()
         # Save immediately to ensure we don't lose any data
@@ -1079,6 +1089,11 @@ class Colonisation:
             prog:dict|None = self.find_progress(b.get('ProjectID', 0))
             if prog != None: RavenColonial(self).load_project(prog)
 
+
+    def get_project_ids(self) -> list[str]:
+        ''' RavenColonial project IDs of tracked builds '''
+        return [pid for b in self.get_tracked_builds() if (pid := self.get_project_id(b))]
+
     @catch_exceptions
     def update_progress(self, id:int, data:dict, silent:bool = False) -> None:
         ''' Update a progress record '''
@@ -1136,14 +1151,23 @@ class Colonisation:
             RavenColonial(self).upsert_project(system, build, progress)
 
 
-    def _update_cargo(self, cargo:dict) -> None:
+    def _update_cargo(self, state:dict) -> None:
         ''' Update the cargo data. '''
         tmp:dict = {}
-        for k, v in cargo.items():
-            if v > 0:
-                tmp[k.lower()] = v
+        for k, v in state.get('Cargo', {}).items():
+            if v > 0: tmp[k.lower()] = v
         self.cargo = tmp
 
+        # Handle notifying RC if appropriate with debouncing.
+        if not self.bgstally.state.colonisation_rc_ships or self.cmdr == None: return
+
+        if self._cargo_timer: self.bgstally.ui.frame.after_cancel(self._cargo_timer)
+        self._cargo_timer = self.bgstally.ui.frame.after(5000,self._debounce, state)
+
+    def _debounce(self, state:dict) -> None:
+        ''' Debounce cargo updates to avoid excessive calls to RC '''
+        RavenColonial(self).update_cargo(state)
+        RavenColonial(self).get_cargo()
 
     def _update_market(self, market_id:int|None = None) -> None:
         ''' Update market info from the market object or directly '''

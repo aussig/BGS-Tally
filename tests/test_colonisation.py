@@ -598,6 +598,33 @@ class TestRCCargo:
 
         assert [s['cmdr'] for s in harness.plugin.colonisation.ships] == ['Other']
 
+    def test_get_cargo_proximity(self, harness, rc) -> None:
+        """ Ship cargo is only queried near a project or its carriers """
+        r, q = rc
+        c = harness.plugin.colonisation
+        c.progress = [{'MarketID': 1, 'LinkedFCSystems': [222]}]
+
+        with patch.object(c, 'get_tracked_builds', return_value=[{'SystemAddress': 111}]):
+            c.system_id = 999
+            r.get_cargo()
+            assert q.call_count == 0
+
+            for sys_id in (111, 222):
+                c.system_id = sys_id
+                r._cache.pop('ships_ts', None)
+                r.get_cargo()
+            assert q.call_count == 2
+
+            c.system_id = 999
+            r._cache.pop('ships_ts', None)
+            r.get_cargo()
+            assert q.call_count == 3
+
+            r._cache['ships_near'] -= 301
+            r._cache.pop('ships_ts', None)
+            r.get_cargo()
+            assert q.call_count == 3
+
 
 class TestColonisationFullBuild:
 

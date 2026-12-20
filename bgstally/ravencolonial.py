@@ -685,6 +685,7 @@ class RavenColonial:
         if data.get('linkedFC') is not None:
             # Carriers RC considers linked to this build -- used to gate which third-party carriers we push to RC
             update['LinkedFC'] = [int(fc['marketId']) for fc in data['linkedFC'] if fc.get('marketId') is not None]
+            update['LinkedFCSystems'] = [int(fc['id64']) for fc in data['linkedFC'] if fc.get('id64')]
 
         if update != {}:
             self.colonisation.update_progress(data.get('marketId', 0), update, True)
@@ -720,11 +721,19 @@ class RavenColonial:
     @catch_exceptions
     def get_cargo(self) -> None:
         """ Load cargo on other commanders' ships for our tracked projects """
-        pids:list = self.colonisation.get_project_ids()
-        if not self.bgstally.state.colonisation_rc_ships or not pids: return
-        if self._cache.get('ships_ts', 0) > int(time.time()) - RC_COOLDOWN: return
+        now:int = int(time.time())
+        if not self.bgstally.state.colonisation_rc_ships or self._cache.get('ships_ts', 0) > now - 15: return
 
-        self._cache['ships_ts'] = int(time.time())
+        col:'Colonisation' = self.colonisation
+        pids:list = col.get_project_ids()
+        if not pids: return
+
+        systems:set = {b.get('SystemAddress') for b in col.get_tracked_builds()}
+        systems |= {s for p in col.progress for s in p.get('LinkedFCSystems', [])}
+        if col.system_id in systems: self._cache['ships_near'] = now
+        if self._cache.get('ships_near', 0) < now - 300: return # Like SrvSurvey, keep watching 5 min after leaving
+
+        self._cache['ships_ts'] = now
         self.bgstally.request_manager.queue_request(f"{RC_API}/project/ships", RequestMethod.POST, payload=pids,
                                                     headers=self._headers(), callback=self._load_cargo_callback)
 

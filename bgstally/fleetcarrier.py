@@ -1519,7 +1519,6 @@ class FleetCarrier:
     @catch_exceptions
     def shipyard_event(self, entry:dict) -> None:
         """ The user viewed the carrier shipyard """
-
         match entry.get('event', ''):
             case 'Shipyard':
                 self.shipyard['overview']['current'] = 'Carrier' if entry.get('MarketID') == self.carrier_id else entry.get('StarSystem', 'Unknown')
@@ -1533,7 +1532,22 @@ class FleetCarrier:
             case 'StoredShips':
                 carrier_count:int = 0
                 total_value:int = 0
-                for ship in entry.get('ShipsHere', []) + entry.get('ShipsRemote', []):
+
+                self.shipyard['ships'] = {}
+                for ship in entry.get('ShipsHere', []):
+                    self.shipyard['ships'][str(ship.get('ShipID', ""))] = {
+                        'name': ship.get('Name', ''),
+                        'type': ship.get('ShipType_Localised', ship.get('ShipType', '')),
+                        'location': 'Carrier' if entry.get('MarketID', 0) == self.carrier_id else entry.get('StarSystem', _('In Transit')), # LANG: Fleet carrier, ship in transit
+                        'value': ship.get('Value', 0),
+                        'transferPrice': ship.get('TransferPrice', 0),
+                        'transferTime': ship.get('TransferTime', 0),
+                        'hot': ship.get('Hot', False)
+                    }
+                    if entry.get('MarketID', 0) == self.carrier_id: carrier_count += 1
+                    total_value += ship.get('Value', 0)
+
+                for ship in entry.get('ShipsRemote', []):
                     self.shipyard['ships'][str(ship.get('ShipID', ""))] = {
                         'name': ship.get('Name', ''),
                         'type': ship.get('ShipType_Localised', ship.get('ShipType', '')),
@@ -1543,6 +1557,7 @@ class FleetCarrier:
                         'transferTime': ship.get('TransferTime', 0),
                         'hot': ship.get('Hot', False)
                     }
+                    Debug.logger.debug(f"StoredShips remote {ship.get('Name', '')} location {self.shipyard['ships'][str(ship.get('ShipID', ''))]['location']}")
                     if ship.get('ShipMarketID', entry.get('MarketID', 0)) == self.carrier_id: carrier_count += 1
                     total_value += ship.get('Value', 0)
                 self.shipyard['overview']['shipCount'] = carrier_count

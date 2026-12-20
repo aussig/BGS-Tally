@@ -60,7 +60,7 @@ class BGSTally:
 
         # True only if we are running a dev version
         self.dev_mode: bool = False
-        if type(self.version.prerelease) is tuple and len(self.version.prerelease) > 0 and self.version.prerelease[0] == "dev":
+        if type(self.version.prerelease) is tuple and len(self.version.prerelease) > 0:
             self.dev_mode = True
 
         # Debug Class

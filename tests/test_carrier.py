@@ -1328,6 +1328,18 @@ class TestRavenColonialMerge:
         assert fc.cargo['normal']['tritium']['cargo'] == 1
         assert fc.cargo['normal']['water']['cargo'] == 5
 
+    def test_old_rc_fully_ignored(self, harness) -> None:
+        """ Test RC data refreshed long ago changes neither overview nor cargo """
+        from bgstally.constants import FleetCarrierType
+        fc = harness.plugin.fleet_carriers.get(3709409280, FleetCarrierType.THIRDPARTY, 'T9M-33M')
+        fc.overview['currentStarSystem'] = 'Sol'
+        rc:dict = self._rc({'water': {'cargo': 5}}, int(time.time()) - 200 * 86400)
+        rc['overview'] = {'currentStarSystem': 'Graea Hypue JY-E b42-12'}
+
+        assert fc.merge(rc) is False
+        assert fc.overview['currentStarSystem'] == 'Sol'
+        assert 'water' not in fc.cargo['normal']
+
     def test_rc_repeat_fetch_not_fresher(self, harness) -> None:
         """ Test an identical repeat RC fetch doesn't advance cargo_time """
         from bgstally.constants import FleetCarrierType

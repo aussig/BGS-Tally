@@ -315,7 +315,7 @@ class FleetCarrier:
 
     @catch_exceptions
     def refresh(self, system:str|None = None, station:str = '') -> None:
-        """ Fetch this carrier's RC and Spansh data in the background, unless on cooldown """
+        """ refresh step 1, fetch RC """
 
         # Docked at this carrier, so its own Market event tells us more than RC or Spansh can
         if not self.carrier_id or (station != '' and station == self.overview.get('callsign', '')): return
@@ -325,21 +325,24 @@ class FleetCarrier:
         if self._last_update_check > int(time.time()) - cooldown: return
         self._last_update_check = int(time.time())
 
-        spansh:Spansh = Spansh(self.bgstally)
-        rc:RavenColonial = RavenColonial(self.bgstally.colonisation)
-        rc.get_carrier(self.carrier_id, lambda rc_data: spansh.get_market(self, partial(self._fetched, rc_data)))
+        Debug.logger.debug(f"Refresh {self.overview.get('callsign', self.carrier_id)}: fetching RC")
+        RavenColonial(self.bgstally.colonisation).get_carrier(self.carrier_id, self._rc_fetched)
 
+    def _rc_fetched(self, rc_data:dict|None) -> None:
+        """ refresh step 2, fetch Spansh """
+        Debug.logger.debug(f"Refresh {self.overview.get('callsign', self.carrier_id)}: RC {'found' if rc_data else 'none'}")
+        Spansh(self.bgstally).get_market(self, partial(self._spansh_fetched, rc_data))
 
-    def _fetched(self, rc_data:dict|None, spansh_data:dict|None) -> None:
-        """ Hand both results from the request worker to the UI thread to merge """
+    def _spansh_fetched(self, rc_data:dict|None, spansh_data:dict|None) -> None:
+        """  refresh step 3, merge (in UI thread) """
+        Debug.logger.debug(f"Refresh {self.overview.get('callsign', self.carrier_id)}: Spansh {'found' if spansh_data else 'none'}")
         frame = self.bgstally.ui.frame
         if frame is None: return self._apply(rc_data, spansh_data)
         frame.after(0, partial(self._apply, rc_data, spansh_data))
 
-
     @catch_exceptions
     def _apply(self, rc_data:dict|None, spansh_data:dict|None) -> None:
-        """ Merge fetched RC then Spansh data, pushing back to RC if Spansh ends up fresher """
+        """ refresh step 4, merge RC then Spansh and (potentially) pushing back to RC """
         changed:bool = False
         if rc_data:
             Debug.logger.debug(f"Merging RC data for carrier {self.overview.get('callsign', self.carrier_id)}")
@@ -378,15 +381,15 @@ class FleetCarrier:
         """ Merge a normalized RC/Spansh snapshot; cargo and market freshness are gated independently """
         if not data: return False
 
-        changed:bool = self._merge_overview(data.get('overview', {}), data.get('timestamp', 0))
+        stamp:int = data.get('timestamp', 0)
+        if not spansh and stamp and stamp < time.time() - RC_MAX_AGE:
+            Debug.logger.debug(f"Ignoring RC data for {self.overview.get('callsign')}, last refreshed {stamp}")
+            return False
+
+        changed:bool = self._merge_overview(data.get('overview', {}), stamp)
 
         cargo:dict = data.get('cargo', {})
         if not cargo: return changed
-
-        stamp:int = data.get('timestamp', 0)
-        if not spansh and stamp and stamp < time.time() - RC_MAX_AGE:
-            Debug.logger.debug(f"Ignoring RC cargo for {self.overview.get('callsign')}, last refreshed {stamp}")
-            return changed
 
         source:str = "Spansh" if spansh else "RC"
         tier:DataTier = DataTier.SPANSH if spansh else DataTier.RC

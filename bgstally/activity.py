@@ -926,12 +926,14 @@ class Activity:
 
             case 'onFoot_murder':
                 # For on-foot murders, get the faction from the journal entry
-                faction = current_system['Factions'].get(journal_entry['Faction'])
-                if faction:
-                    faction['GroundMurdered'] += 1
-                    self.recalculate_zero_activity()
+                for j in journal_entry.get('Jurisdictions', []):
+                    if j.get('Type') == 'Faction':
+                        faction = current_system['Factions'].get(j.get('Name'))
+                    if faction:
+                        faction['GroundMurdered'] += 1
+                        self.recalculate_zero_activity()
 
-                    self.activity_updated(current_system['SystemAddress'])
+                self.activity_updated(current_system['SystemAddress'])
 
 
     def cargo(self, journal_entry: dict):

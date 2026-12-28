@@ -413,6 +413,9 @@ class ProgressWindow:
         if self.build_index < len(tracked):
             b:dict = tracked[self.build_index]
             pn:str = b.get('Plan', _('Unknown')) # LANG: Unknown system name
+            body:str = b.get("Body", "")
+            if body and pn != b.get('StarSystem', ''): pn += f" ({body})"
+            if body and pn == b.get('StarSystem', ''): pn += f" {body}"
             bn:str = self._base_name(b) if b.get('Name',' ') != ' ' else b.get('Base Type', '')
             output = f"## {pn}, {bn}\n"
 
@@ -469,6 +472,9 @@ class ProgressWindow:
         if self.build_index < len(tracked):
             b:dict = tracked[self.build_index]
             pn:str = b.get('Plan', _('Unknown')) # LANG: Unknown system name
+            body:str = b.get("Body", "")
+            if body and pn != b.get('StarSystem', ''): pn += f" ({body})"
+            if body and pn == b.get('StarSystem', ''): pn += f" {body}"
             bn:str = self._base_name(b) if b.get('Name',' ') != ' ' else b.get('Base Type', '')
             output = f"{TAG_OVERLAY_HIGHLIGHT}{pn}\n{TAG_OVERLAY_HIGHLIGHT}{str_truncate(bn, 20, loc='middle')}\n"
 
@@ -789,6 +795,9 @@ class ProgressWindow:
             b:dict = tracked[self.build_index]
             system = b.get('StarSystem', _('Unknown')) # LANG: Unknown system name
             pn:str = b.get('Plan', b.get('StarSystem', _('Unknown')))    # LANG: Unknown colonisation plan name
+            body:str = b.get("Body", "")
+            if body and pn != system: pn += f" ({body})"
+            if body and pn == system: pn += f" {body}"
             bn:str = b.get('Base Type', '') + ", " + self._base_name(b) if b.get('Name', ' ') != ' ' else b.get('Base Type', '')
             name = f"{pn}, {bn}"
         self.titlett.text = f"{name}\n{_('left click to copy, right click menu')}" # LANG: tooltip for the build name

@@ -39,6 +39,7 @@
 
 * Carrier jump progress is saved over EDMC restarts
 * Made colonisation data more resilient by taking a backup if there are any issues loading it so it doesn't get lost
+* Added body to the progress build label
 * Streamlined and increaed RC checks for updates to tracked builds
 * Switched to Raven Colonial's new API URL
 
